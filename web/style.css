@@ -226,6 +226,19 @@ details.log { margin-top: 14px; }
 details.log summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 details.log pre { max-height: 240px; overflow: auto; background: var(--panel-2); padding: 12px; border-radius: var(--radius-sm); font-size: 12px; white-space: pre-wrap; }
 
+/* ---------- 앱 설치 안내 ---------- */
+.install { display: flex; align-items: center; gap: 12px; background: var(--ink); color: var(--ink-text); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 14px; }
+.install[hidden] { display: none; }
+.install img { width: 40px; height: 40px; border-radius: 10px; flex-shrink: 0; }
+.install-txt { flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: 13px; line-height: 1.4; min-width: 0; }
+.install-txt b { font-size: 14px; }
+.install-txt span { opacity: .75; }
+.install .btn.primary { background: var(--lime); color: #121212; border-color: var(--lime); }
+@media (prefers-color-scheme: dark) { .install .btn.primary { background: #121212; color: var(--lime); border-color: #121212; } }
+.install-x { background: none; border: 0; color: inherit; opacity: .6; font-size: 22px; line-height: 1; cursor: pointer; padding: 0 2px; }
+/* 홈 화면 앱으로 실행 중일 때: 위쪽 상태바 영역 여백 */
+@media (display-mode: standalone) { .top { padding-top: max(12px, env(safe-area-inset-top)); } }
+
 /* ---------- 알림 ---------- */
 .toasts { position: fixed; right: 20px; bottom: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 50; max-width: min(360px, calc(100vw - 32px)); }
 .toast { display: block; background: var(--ink); color: var(--ink-text); border-radius: 16px; padding: 12px 16px; font-size: 13px; line-height: 1.5; box-shadow: 0 12px 32px rgba(0, 0, 0, .2); text-decoration: none; transition: opacity .5s, transform .5s; }

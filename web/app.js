@@ -651,6 +651,37 @@ function renderCurrent() {
 }
 
 /* ---------- 시작 ---------- */
+/* ---------- 홈 화면 앱 설치 ---------- */
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const ua = navigator.userAgent;
+const isIOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+const inApp = /KAKAOTALK|NAVER|Instagram|FBAN|FBAV|Line\//i.test(ua);   // 앱 안 브라우저는 설치 불가
+const isPhone = matchMedia('(max-width: 760px)').matches || navigator.maxTouchPoints > 1;
+let installEvt = null;
+function showInstall() {
+  if (isStandalone() || !isPhone || getLS('install.closed', false)) return;
+  const how = $('#installHow'), btn = $('#installBtn');
+  if (inApp) { how.textContent = '이 화면 오른쪽 위 메뉴에서 「다른 브라우저로 열기」(사파리·크롬) 후 설치할 수 있어요'; btn.hidden = true; }
+  else if (isIOS) { how.innerHTML = '사파리 아래쪽 <b>공유 버튼(□↑)</b> → <b>홈 화면에 추가</b>'; btn.hidden = true; }
+  else if (installEvt) { how.textContent = '아이콘을 눌러 앱처럼 바로 열 수 있어요'; btn.hidden = false; }
+  else { how.innerHTML = '브라우저 메뉴(⋮) → <b>홈 화면에 추가</b> 또는 <b>앱 설치</b>'; btn.hidden = true; }
+  $('#installBar').hidden = false;
+}
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; showInstall(); });
+window.addEventListener('appinstalled', () => { $('#installBar').hidden = true; installEvt = null; });
+$('#installBtn').addEventListener('click', async () => {
+  if (!installEvt) return;
+  installEvt.prompt();
+  const r = await installEvt.userChoice.catch(() => null);
+  if (r?.outcome === 'accepted') $('#installBar').hidden = true;
+  installEvt = null;
+});
+$('#installClose').addEventListener('click', () => { $('#installBar').hidden = true; setLS('install.closed', true); });
+setTimeout(showInstall, 1500);
+
 (async function init() {
   try {
     DB = await (await fetch('data/stocks.json')).json();
