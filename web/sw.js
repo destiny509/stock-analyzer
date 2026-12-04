@@ -3,7 +3,7 @@
  * - 글꼴·차트 라이브러리(CDN): 저장본 우선
  * - 시세(Worker)·DART 결과(raw.githubusercontent): 건드리지 않음 (항상 실시간)
  */
-const VERSION = 'sa-v2';
+const VERSION = 'sa-v3';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'config.js', 'manifest.json', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'icon.svg'];
 const CDN = ['cdn.jsdelivr.net'];
 

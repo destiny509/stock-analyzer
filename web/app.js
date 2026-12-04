@@ -194,6 +194,18 @@ function indexDisc() {
   discByCode = new Map();
   for (const d of DISC) { if (!discByCode.has(d.stock_code)) discByCode.set(d.stock_code, []); discByCode.get(d.stock_code).push(d); }
 }
+// 공시 탭 배지: 마지막으로 공시 탭을 본 뒤에 새로 올라온 관심종목 공시 수 (오늘 것만)
+function updateDiscBadge() {
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' }).replace(/-/g, '');
+  const seen = getLS('disc.seen', '');
+  const n = DISC.filter((d) => d.rcept_dt === today && FAV.has(d.stock_code) && d.rcept_no > seen).length;
+  $('#discBadge').hidden = !n;
+  $('#discBadge').textContent = n;
+}
+function markDiscSeen() {
+  if (DISC[0]) setLS('disc.seen', DISC[0].rcept_no);
+  updateDiscBadge();
+}
 async function loadDisc(first) {
   try {
     const since = DISC[0]?.rcept_no;
@@ -209,9 +221,8 @@ async function loadDisc(first) {
       for (const d of hot.slice(0, 3)) toast(`<b>${esc(d.corp_name)}</b> ${discTag(d.report_nm)}<br>${esc(d.report_nm)}`, dartUrl(d.rcept_no));
     }
     indexDisc();
-    const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' }).replace(/-/g, '');
-    const nToday = DISC.filter((d) => d.rcept_dt === today && FAV.has(d.stock_code)).length;
-    $('#discBadge').hidden = !nToday; $('#discBadge').textContent = nToday;
+    if (curTab === 'disc' && !document.hidden) markDiscSeen();
+    updateDiscBadge();
     return items.length;
   } catch { return 0; }
 }
@@ -628,6 +639,7 @@ document.addEventListener('click', (e) => {
   else if (d.fav) {
     FAV.has(d.fav) ? FAV.delete(d.fav) : FAV.add(d.fav);
     saveFav();
+    updateDiscBadge();
     $$(`[data-fav="${d.fav}"]`).forEach((b) => { b.classList.toggle('on', FAV.has(d.fav)); b.textContent = FAV.has(d.fav) ? '★' : '☆'; });
   }
 });
@@ -638,6 +650,7 @@ function switchTab(tab) {
   $$('.tab').forEach((s) => (s.hidden = s.id !== 'tab-' + tab));
   setLS('tab', tab);
   if (tab === 'scr') refreshAll(false);
+  if (tab === 'disc') markDiscSeen();
   renderCurrent();
 }
 $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-tab]'); if (b) switchTab(b.dataset.tab); });
