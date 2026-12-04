@@ -3,12 +3,13 @@
  * - 글꼴·차트 라이브러리(CDN): 저장본 우선
  * - 시세(Worker)·DART 결과(raw.githubusercontent): 건드리지 않음 (항상 실시간)
  */
-const VERSION = 'sa-v4';
+const VERSION = 'sa-v5';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'config.js', 'manifest.json', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'icon.svg'];
 const CDN = ['cdn.jsdelivr.net'];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // cache: 'reload' — 저장할 때도 브라우저 캐시 말고 서버의 최신 파일을 받음
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
