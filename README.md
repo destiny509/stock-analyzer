@@ -3,18 +3,27 @@
 「한국주식통합파일.xlsx」(코스피·코스닥 2,694개사 재무 DB)를 웹앱으로 옮기고,
 **실시간 시세**(네이버 증권)와 **DART 공시**(OpenDART)를 붙인 개인용 종목 분석 도구입니다.
 
-## 처음 한 번
+## 어디서나 보기 (클라우드, PC 꺼져도 됨)
 
-1. **OpenDART 인증키 발급**: https://opendart.fss.or.kr → 회원가입 → 인증키 신청 (무료, 40자리)
-2. `시작하기.bat` 더블클릭 → 브라우저에서 **데이터** 탭 → 인증키 입력 → 저장
-   - 키는 이 PC의 `data/config.json`에만 저장됩니다(다른 사람에게 이 폴더를 보낼 때는 이 파일을 빼세요).
-   - 저장하면 최근 45일 공시를 먼저 모읍니다(몇 분 걸림). 그 뒤로는 낮에 2분, 밤에 15분마다 새 공시를 확인합니다.
+**https://destiny509.github.io/stock-analyzer/** — 휴대폰 브라우저에서 열고 「홈 화면에 추가」
 
-## 실행
+| 역할 | 서비스 | 비고 |
+|---|---|---|
+| 화면 | GitHub Pages | `main` 브랜치 `web/`가 바뀌면 자동 배포 (`.github/workflows/pages.yml`) |
+| 실시간 시세 | Cloudflare Worker `stock-analyzer.destiny509-stock.workers.dev` | `/quotes` — 네이버 증권 중계 |
+| 예약 실행 | Cloudflare Worker cron | 5분마다(밤 22~06시 15분) GitHub Actions를 깨움 (`/sync`로 즉시 실행) |
+| DART 수집·재무 갱신 | GitHub Actions `dart.yml` → `dart_job.py` | 결과를 `data` 브랜치에 덮어씀(기록 안 쌓임), 화면은 raw 주소로 읽음 |
+
+- 비밀 설정: GitHub `DART_KEY` (Actions), Cloudflare `GH_TOKEN` (Actions 깨우기). Worker의 `DART_KEY`는 지금 쓰지 않습니다.
+- OpenDART가 Cloudflare에서 오는 요청을 막아서, 클라우드 화면의 종목별 공시는 수집 보관분(최근 120일)으로 보여줍니다.
+- GitHub 토큰을 만료일 있게 만들었다면 만료 전에 새로 만들어 `npx.cmd wrangler secret put GH_TOKEN`(worker 폴더)으로 바꾸세요. 만료되면 자동 수집이 30분 간격(GitHub 자체 예약)으로 느려집니다.
+- Worker 코드를 고친 뒤 배포: `worker` 폴더에서 `npx.cmd wrangler deploy`
+
+## PC에서 쓰기 (선택)
 
 - `시작하기.bat` 더블클릭 → `http://localhost:8000`
-- 휴대폰: 검은 창에 표시되는 `http://192.168.x.x:8000` (같은 와이파이) → 브라우저 메뉴 **홈 화면에 추가**
-- **서버 창이 켜져 있어야** 시세와 공시가 갱신됩니다.
+- 지금은 클라우드가 DART를 수집하므로 PC 수집은 꺼 두었습니다(`data/config.json`의 `"collect": false`). PC 화면의 공시·재무 갱신은 멈춰 있으니 평소엔 클라우드 주소를 쓰세요.
+- 클라우드를 그만 쓰고 PC로 돌아가려면 `collect`를 지우고 서버를 다시 켜면 됩니다(두 곳이 동시에 수집하면 호출이 두 배).
 
 ## 화면
 
