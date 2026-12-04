@@ -3,7 +3,7 @@
  * - 글꼴·차트 라이브러리(CDN): 저장본 우선
  * - 시세(Worker)·DART 결과(raw.githubusercontent): 건드리지 않음 (항상 실시간)
  */
-const VERSION = 'sa-v3';
+const VERSION = 'sa-v4';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'config.js', 'manifest.json', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'icon.svg'];
 const CDN = ['cdn.jsdelivr.net'];
 
@@ -21,7 +21,8 @@ self.addEventListener('activate', (e) => {
 async function networkFirst(req) {
   const cache = await caches.open(VERSION);
   try {
-    const res = await fetch(req);
+    // no-cache: 브라우저 HTTP 캐시(GitHub Pages는 10분)를 건너뛰고 서버에 확인 → 배포가 바로 반영
+    const res = await fetch(req, { cache: 'no-cache' });
     if (res.ok) cache.put(req, res.clone());
     return res;
   } catch {
