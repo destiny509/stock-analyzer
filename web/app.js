@@ -392,8 +392,26 @@ function growth(cur, prev) {
 }
 const margin = (a, b) => (isNum(a) && isNum(b) && b > 0 ? a / b : 'n/a');
 let compDisc = { code: null, items: null, error: null };
+// 클라우드: OpenDART가 Cloudflare에서 오는 요청을 막아서, GitHub Actions가 모은 보관분(최근 120일)에서 찾음
+async function ensureFeedAll() {
+  if (feedAllLoaded) return;
+  feedAllLoaded = true;
+  try {
+    const j = await (await fetch(API.feedAll())).json();
+    const seen = new Set(DISC.map((d) => d.rcept_no));
+    DISC = [...DISC, ...(j.items || []).filter((d) => !seen.has(d.rcept_no))].sort((a, b) => (a.rcept_no < b.rcept_no ? 1 : -1));
+    indexDisc();
+  } catch { feedAllLoaded = false; }
+}
 async function loadCompanyDisc(code) {
   compDisc = { code, items: null, error: null };
+  if (!LOCAL) {
+    await ensureFeedAll();
+    if (compDisc.code !== code) return;
+    compDisc.items = discByCode.get(code) || [];
+    if (curTab === 'det' && detCode === code) renderCompanyDisc();
+    return;
+  }
   try {
     const j = await (await fetch(API.company(code))).json();
     if (compDisc.code !== code) return;
@@ -406,7 +424,7 @@ function renderCompanyDisc() {
   if (!el) return;
   if (!compDisc.items) { el.innerHTML = '<p class="muted">공시를 불러오는 중…</p>'; return; }
   const items = compDisc.items;
-  el.innerHTML = (compDisc.error && !DART?.hasKey ? '<p class="muted small">OpenDART 인증키를 넣으면 1년치 공시를 볼 수 있어요 (데이터 탭).</p>' : '') +
+  el.innerHTML = (LOCAL && compDisc.error && !DART?.hasKey ? '<p class="muted small">OpenDART 인증키를 넣으면 1년치 공시를 볼 수 있어요 (데이터 탭).</p>' : '') +
     (items.length ? `<div class="tablewrap"><table class="tbl"><thead><tr><th class="l">접수일</th><th class="l">보고서명</th><th class="l">제출인</th></tr></thead><tbody>
     ${items.slice(0, 60).map((d) => `<tr><td class="l">${ymd(d.rcept_dt)}</td><td class="l">${discTag(d.report_nm)}<a href="${dartUrl(d.rcept_no)}" target="_blank" rel="noopener">${esc(d.report_nm)}</a></td><td class="l muted">${esc(d.flr_nm || '')}</td></tr>`).join('')}
     </tbody></table></div>` : '<p class="muted">공시가 없어요.</p>');
@@ -475,7 +493,7 @@ function showDetail(code, keepDisc) {
     ${trow('배당금 지급액', s.y.div || [])}${trow('영업활동현금흐름', s.y.ocf || [])}${trow('설비투자', s.y.capex || [])}${trow('FCF', yFcf)}
     ${trow('매출액 증가율', gr(s.yRev).map((v, i) => (/누적/.test(yL[i]) ? '누적' : v)), 'g')}${trow('영업이익 증가율', gr(s.yOp).map((v, i) => (/누적/.test(yL[i]) ? '누적' : v)), 'g')}
   </tbody></table></div></div>
-  <div class="panel"><h3>DART 공시 <small>최근 1년</small></h3><div id="compDisc"></div></div>
+  <div class="panel"><h3>DART 공시 <small>${LOCAL ? '최근 1년' : '최근 120일'}</small></h3><div id="compDisc"></div></div>
   <div class="panel"><h3>주주환원 · 참고</h3><div class="textrow">
     <div class="k">주주환원</div><div>${esc(s.returnNote || '-')}</div>
     <div class="k">재무상태표</div><div>${esc(s.b?.bsBasis || '-')}</div>

@@ -117,7 +117,9 @@ async function company(url, env, ctx) {
     ctx.waitUntil(cache.put(key, new Response(body, { headers: { 'Cache-Control': 'max-age=1800' } })));
     return new Response(body, { headers: { 'Content-Type': 'application/json; charset=utf-8', ...CORS } });
   } catch (e) {
-    return json({ items: [], error: String(e.message || e) });
+    // 오류 문구에 주소가 섞이면 인증키가 드러나므로 키·URL을 지움
+    const msg = String(e.message || e).replace(/crtfc_key=[^&\s,]+/g, 'crtfc_key=***').replace(/https?:\/\/\S+/g, '').slice(0, 200);
+    return json({ items: [], error: msg });
   }
 }
 
@@ -150,7 +152,8 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
     try {
       if (url.pathname === '/quotes') return await quotes(url, ctx);
-      if (url.pathname === '/company') return await company(url, env, ctx);
+      // OpenDART가 Cloudflare 발신 요청을 막아(오류 페이지로 돌려보냄) 사용 안 함 — 화면은 GitHub 수집분을 씀
+      if (url.pathname === '/company') return json({ items: [], error: 'disabled' }, 410);
       if (url.pathname === '/sync' && req.method === 'POST') return await sync(env, ctx);
       if (url.pathname === '/') return json({ ok: true, service: 'stock-analyzer' });
       return json({ error: 'not found' }, 404);
