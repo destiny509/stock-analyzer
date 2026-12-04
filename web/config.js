@@ -4,7 +4,7 @@
  */
 window.APP_CONFIG = {
   // Cloudflare Worker 주소 (시세·종목 공시·지금 확인)
-  workerUrl: 'https://stock-analyzer.destiny509.workers.dev',
+  workerUrl: 'https://stock-analyzer.destiny509-stock.workers.dev',
   // DART 수집 결과 (GitHub data 브랜치)
   dataUrl: 'https://raw.githubusercontent.com/destiny509/stock-analyzer/data/public/',
 };
