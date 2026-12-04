@@ -1,0 +1,8 @@
+# 로컬 상태 (인증키·수집 데이터) — data 브랜치에서 따로 관리
+/data/
+__pycache__/
+*.pyc
+.claude/
+worker/node_modules/
+worker/.wrangler/
+*.tmp

@@ -1,0 +1,14 @@
+name = "stock-analyzer"
+main = "index.js"
+compatibility_date = "2026-11-01"
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[vars]
+GH_REPO = "destiny509/stock-analyzer"
+DATA_URL = "https://raw.githubusercontent.com/destiny509/stock-analyzer/data/"
+
+# 비밀 설정 (직접 등록):
+#   npx wrangler secret put DART_KEY
+#   npx wrangler secret put GH_TOKEN

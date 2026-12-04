@@ -1,0 +1,51 @@
+# DART 공시 확인·재무 갱신 (1회 실행)
+# - Cloudflare Worker가 5분마다 repository_dispatch(dart-poll)로 깨움
+# - 혹시 Worker가 멈춰도 30분마다 자체 예약 실행으로 보완
+# 결과는 data 브랜치에 기록을 남기지 않고 덮어씀 (저장소 용량이 불어나지 않게)
+name: dart
+
+on:
+  repository_dispatch:
+    types: [dart-poll]
+  workflow_dispatch:
+  schedule:
+    - cron: "*/30 * * * *"
+
+concurrency:
+  group: dart
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  poll:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: code
+
+      - uses: actions/checkout@v4
+        with:
+          ref: data
+          path: state
+
+      - name: DART 확인
+        env:
+          DART_KEY: ${{ secrets.DART_KEY }}
+          DART_STATE_DIR: ${{ github.workspace }}/state
+          DART_MAX_SEC: "300"
+        run: python3 code/dart_job.py
+
+      - name: data 브랜치에 저장
+        working-directory: state
+        run: |
+          git config user.name "dart-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          rm -f config.json
+          git checkout --orphan next
+          git add -A
+          git commit -q -m "DART 상태 $(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M')"
+          git push -q -f origin next:data
