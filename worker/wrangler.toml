@@ -5,6 +5,11 @@ compatibility_date = "2026-11-01"
 [triggers]
 crons = ["*/5 * * * *"]
 
+# 관심그룹 기기 간 동기화 저장소
+[[kv_namespaces]]
+binding = "SYNC"
+id = "bb960a71a539443f93f8770e5aea837b"
+
 [vars]
 GH_REPO = "destiny509/stock-analyzer"
 DATA_URL = "https://raw.githubusercontent.com/destiny509/stock-analyzer/data/"

@@ -249,6 +249,14 @@ details.log pre { max-height: 240px; overflow: auto; background: var(--panel-2);
 .gm-new { display: flex; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
 .gm-new input { flex: 1; padding: 7px 12px; font-size: 13px; }
 
+/* ---------- 기기 간 동기화 ---------- */
+.sync-on { display: flex; gap: 16px; align-items: flex-start; }
+.sync-qr { width: 132px; height: 132px; flex-shrink: 0; background: #fff; border-radius: 12px; padding: 6px; }
+.sync-qr svg { width: 100%; height: 100%; display: block; }
+.sync-info { flex: 1; min-width: 0; }
+.sync-info p { margin: 6px 0 10px; }
+@media (max-width: 760px) { .sync-qr { width: 104px; height: 104px; } }
+
 /* ---------- 앱 설치 안내 ---------- */
 .install { display: flex; align-items: center; gap: 12px; background: var(--ink); color: var(--ink-text); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 14px; }
 .install[hidden] { display: none; }

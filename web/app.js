@@ -38,7 +38,141 @@ function loadGroups() {
 function saveGroups() {
   setLS('groups', GROUPS);
   FAV = new Set(GROUPS.flatMap((g) => g.codes));
+  groupsUpdated = Date.now();
+  setLS('groups.updated', groupsUpdated);
+  schedulePush();
 }
+
+/* ---------- 관심그룹 기기 간 동기화 (Cloudflare Worker + KV) ----------
+ * 동기화 코드를 아는 기기끼리 같은 관심그룹을 씀. 마지막에 바꾼 기기의 내용이 이김. */
+let syncCode = getLS('sync.code', null);
+let syncAt = getLS('sync.at', null);
+let syncErr = null;
+let groupsUpdated = getLS('groups.updated', 0);
+const syncUrl = () => CFG.workerUrl + '/groups?k=' + syncCode;
+function genSyncCode() {
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+  return [...crypto.getRandomValues(new Uint8Array(32))].map((b) => abc[b % abc.length]).join('');
+}
+function applyRemote(doc) {
+  GROUPS = doc.groups;
+  groupsUpdated = doc.updatedAt;
+  setLS('groups', GROUPS);
+  setLS('groups.updated', groupsUpdated);
+  FAV = new Set(GROUPS.flatMap((g) => g.codes));
+  if (curGroup && curGroup !== '*' && !groupOf(curGroup)) { curGroup = ''; setLS('scr.group', ''); }
+  if (DB) {
+    afterGroupChange();
+    $$('[data-fav]').forEach((b) => { const on = FAV.has(b.dataset.fav); b.classList.toggle('on', on); b.textContent = on ? '★' : '☆'; });
+  }
+}
+function syncOk() { syncAt = Date.now(); setLS('sync.at', syncAt); syncErr = null; if (curTab === 'set') renderSyncPanel(); }
+function syncFail(e) { syncErr = String(e.message || e); if (curTab === 'set') renderSyncPanel(); }
+let pushTimer = null;
+function schedulePush() {
+  if (!syncCode) return;
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(pushGroups, 1200);
+}
+async function pushGroups() {
+  if (!syncCode) return;
+  try {
+    const r = await fetch(syncUrl(), { method: 'PUT', body: JSON.stringify({ groups: GROUPS, updatedAt: groupsUpdated }) });
+    const j = await r.json();
+    if (j.stale && j.groups) applyRemote(j);        // 다른 기기가 더 최근에 바꿈 → 그쪽 내용으로
+    else if (!j.ok) throw new Error(j.error || r.status);
+    syncOk();
+  } catch (e) { syncFail(e); }
+}
+async function pullGroups() {
+  if (!syncCode || document.hidden) return;
+  try {
+    const doc = await (await fetch(syncUrl(), { cache: 'no-store' })).json();
+    if (doc.error) throw new Error(doc.error);
+    if (!doc.groups) return pushGroups();            // 서버에 아직 없음 → 이 기기 내용 올림
+    if (doc.updatedAt > groupsUpdated) applyRemote(doc);
+    else if (doc.updatedAt < groupsUpdated) return pushGroups();
+    syncOk();
+  } catch (e) { syncFail(e); }
+}
+// 이름이 같은 그룹은 종목을 합치고, 없는 그룹은 더함
+function mergeGroups(base, extra) {
+  const out = base.map((g) => ({ ...g, codes: [...g.codes] }));
+  for (const g of extra) {
+    const same = out.find((x) => x.name === g.name);
+    if (same) same.codes = [...new Set([...same.codes, ...g.codes])];
+    else out.push({ ...g, codes: [...g.codes] });
+  }
+  return out;
+}
+async function joinSync(code) {
+  syncCode = code; setLS('sync.code', code);
+  try {
+    const doc = await (await fetch(syncUrl(), { cache: 'no-store' })).json();
+    if (doc.error) throw new Error(doc.error);
+    if (doc.groups) {
+      GROUPS = mergeGroups(doc.groups, GROUPS);
+      saveGroups();
+      applyRemote({ groups: GROUPS, updatedAt: groupsUpdated });
+    }
+    await pushGroups();
+    toast('관심그룹 동기화를 연결했어요');
+  } catch (e) { syncFail(e); }
+}
+async function enableSync() {
+  syncCode = genSyncCode(); setLS('sync.code', syncCode);
+  groupsUpdated = Date.now(); setLS('groups.updated', groupsUpdated);
+  await pushGroups();
+}
+function disableSync() {
+  syncCode = null; syncAt = null;
+  try { localStorage.removeItem('sync.code'); localStorage.removeItem('sync.at'); } catch {}
+  renderSyncPanel();
+}
+const syncLink = () => location.origin + location.pathname + '#sync=' + syncCode;
+let qrLib = null;
+function loadQr() {
+  if (window.qrcode) return Promise.resolve();
+  if (!qrLib) qrLib = new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js'; s.onload = ok; s.onerror = no; document.head.append(s); });
+  return qrLib;
+}
+function renderSyncPanel() {
+  const el = $('#syncBody');
+  if (!el) return;
+  if (!syncCode) {
+    el.innerHTML = `<p class="muted small">켜면 이 기기의 관심그룹이 클라우드에 저장되고, 연결 링크로 다른 기기(휴대폰·PC)와 같은 그룹을 씁니다. 동기화 코드를 아는 기기만 볼 수 있어요.</p>
+      <div class="row-gap wrap"><button class="btn primary" id="syncOn">이 기기에서 동기화 켜기</button></div>
+      <div class="row-gap" style="margin-top:12px"><input id="syncJoinCode" placeholder="다른 기기의 동기화 코드 붙여넣기" style="flex:1" autocomplete="off"><button class="btn" id="syncJoin">연결</button></div>
+      ${syncErr ? `<div class="hint down">${esc(syncErr)}</div>` : ''}`;
+    return;
+  }
+  const when = syncAt ? new Date(syncAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-';
+  el.innerHTML = `<div class="sync-on">
+      <div class="sync-qr" id="syncQr"></div>
+      <div class="sync-info">
+        <div><b>켜짐</b> · 마지막 동기화 ${esc(when)}${syncErr ? ` <span class="down small">(${esc(syncErr)})</span>` : ''}</div>
+        <p class="muted small">다른 기기에서 아래 링크를 열거나 QR을 찍으면 연결돼요. 이 링크를 아는 사람은 관심그룹을 볼 수 있으니 남에게 보내지 마세요.</p>
+        <div class="row-gap wrap"><button class="btn primary sm" id="syncCopy">연결 링크 복사</button><button class="btn sm" id="syncNow">지금 동기화</button><button class="btn sm" id="syncOff">이 기기 동기화 끄기</button></div>
+      </div></div>`;
+  loadQr().then(() => {
+    const q = window.qrcode(0, 'M'); q.addData(syncLink()); q.make();
+    const box = $('#syncQr'); if (box) box.innerHTML = q.createSvgTag({ cellSize: 3, margin: 2, scalable: true });
+  }).catch(() => { const box = $('#syncQr'); if (box) box.remove(); });
+}
+document.addEventListener('click', async (e) => {
+  const id = e.target.closest('button')?.id;
+  if (id === 'syncOn') { await enableSync(); renderSyncPanel(); }
+  else if (id === 'syncJoin') {
+    let v = $('#syncJoinCode').value.trim();
+    const m = v.match(/sync=([A-Za-z0-9]+)/); if (m) v = m[1];
+    if (!/^[A-Za-z0-9]{24,64}$/.test(v)) { syncErr = '코드 형식이 맞지 않아요'; renderSyncPanel(); return; }
+    await joinSync(v); renderSyncPanel(); renderSet();
+  } else if (id === 'syncCopy') {
+    try { await navigator.clipboard.writeText(syncLink()); toast('연결 링크를 복사했어요'); }
+    catch { prompt('이 링크를 복사하세요', syncLink()); }
+  } else if (id === 'syncNow') { await pullGroups(); renderSyncPanel(); }
+  else if (id === 'syncOff') { if (confirm('이 기기의 동기화를 끌까요? (관심그룹은 이 기기에 그대로 남아요)')) disableSync(); }
+});
 const groupOf = (id) => GROUPS.find((g) => g.id === id);
 const groupsHaving = (code) => GROUPS.filter((g) => g.codes.includes(code));
 function inGroup(code, sel) {
@@ -703,6 +837,7 @@ function budgetHtml(b) {
     </div>`;
 }
 function renderSet() {
+  renderSyncPanel();
   const d = DART;
   $('#dartKeyBox').hidden = !LOCAL;
   $('#cloudNote').hidden = LOCAL;
@@ -848,6 +983,13 @@ setTimeout(showInstall, 1500);
   loadGroups();
   renderGroupChips();
   fillGroupSelect();
+  // 연결 링크(#sync=코드)로 들어온 경우: 이 기기를 그 동기화에 연결
+  const hm = location.hash.match(/sync=([A-Za-z0-9]{24,64})/);
+  if (hm) {
+    history.replaceState(null, '', location.pathname + location.search);
+    if (hm[1] === syncCode) toast('이미 연결된 기기예요');
+    else if (confirm('다른 기기의 관심그룹과 동기화할까요?\n이 기기의 관심그룹은 합쳐집니다 (이름이 같은 그룹은 종목을 합침).')) joinSync(hm[1]);
+  } else pullGroups();
   $('#loading').remove();
   $('#stockList').innerHTML = DB.stocks.map((s) => `<option value="${esc(s.name)} (${s.code})">`).join('');
   const sectors = [...new Set(DB.stocks.map((s) => s.sector).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));
@@ -860,5 +1002,6 @@ setTimeout(showInstall, 1500);
   setInterval(tick, 15000);                                                    // 관심·조회 종목 15초
   setInterval(() => { if (curTab === 'scr' && !document.hidden) refreshAll(false); }, 60000);
   setInterval(() => { if (!document.hidden) dartCycle(); }, 30000);            // 공시·재무 30초마다 서버 확인
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); dartCycle(); } });
+  setInterval(pullGroups, 60000);                                              // 다른 기기에서 바꾼 관심그룹 1분마다
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); dartCycle(); pullGroups(); } });
 })();

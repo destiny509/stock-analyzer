@@ -15,7 +15,7 @@ const BATCH = 60;
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type',
 };
 const json = (obj, status = 200, extra = {}) =>
@@ -123,6 +123,45 @@ async function company(url, env, ctx) {
   }
 }
 
+/* ---------- 관심그룹 기기 간 동기화 ----------
+ * 동기화 코드(기기에서 만든 무작위 32자)가 곧 열쇠. 코드를 아는 기기만 읽고 쓸 수 있음.
+ * KV에는 코드의 SHA-256 값을 키로 저장 (저장소를 들여다봐도 코드는 안 보이게).
+ * GET  /groups?k=코드  → { groups, updatedAt }   (없으면 { groups: null })
+ * PUT  /groups?k=코드  ← { groups, updatedAt }
+ */
+async function syncKey(code) {
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('stock-analyzer:' + code));
+  return 'g:' + [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+function validGroups(gs) {
+  return Array.isArray(gs) && gs.length <= 100 && gs.every((g) =>
+    g && typeof g.id === 'string' && g.id.length <= 40 && typeof g.name === 'string' && g.name.length <= 40
+    && Array.isArray(g.codes) && g.codes.length <= 3000 && g.codes.every((c) => /^[0-9A-Z]{6}$/.test(c)));
+}
+async function groups(req, url, env) {
+  if (!env.SYNC) return json({ error: '동기화 저장소가 없습니다' }, 500);
+  const code = url.searchParams.get('k') || '';
+  if (!/^[A-Za-z0-9]{24,64}$/.test(code)) return json({ error: '동기화 코드 형식이 아닙니다' }, 400);
+  const key = await syncKey(code);
+  if (req.method === 'GET') {
+    const v = await env.SYNC.get(key, 'json');
+    return json(v || { groups: null, updatedAt: 0 }, 200, { 'Cache-Control': 'no-store' });
+  }
+  if (req.method === 'PUT') {
+    const text = await req.text();
+    if (text.length > 200000) return json({ error: '너무 큽니다' }, 413);
+    let body;
+    try { body = JSON.parse(text); } catch { return json({ error: 'JSON 형식 오류' }, 400); }
+    if (!validGroups(body.groups) || !Number.isFinite(body.updatedAt)) return json({ error: '그룹 형식 오류' }, 400);
+    const prev = await env.SYNC.get(key, 'json');
+    if (prev && prev.updatedAt > body.updatedAt) return json({ ok: false, stale: true, ...prev });   // 더 새 버전이 이미 있음
+    const doc = { groups: body.groups, updatedAt: body.updatedAt };
+    await env.SYNC.put(key, JSON.stringify(doc));
+    return json({ ok: true, updatedAt: doc.updatedAt });
+  }
+  return json({ error: 'method' }, 405);
+}
+
 /* ---------- GitHub Actions 깨우기 ---------- */
 async function dispatch(env) {
   if (!env.GH_TOKEN || !env.GH_REPO) throw new Error('GH_TOKEN/GH_REPO 설정이 없습니다');
@@ -155,6 +194,7 @@ export default {
       // OpenDART가 Cloudflare 발신 요청을 막아(오류 페이지로 돌려보냄) 사용 안 함 — 화면은 GitHub 수집분을 씀
       if (url.pathname === '/company') return json({ items: [], error: 'disabled' }, 410);
       if (url.pathname === '/sync' && req.method === 'POST') return await sync(env, ctx);
+      if (url.pathname === '/groups') return await groups(req, url, env);
       if (url.pathname === '/') return json({ ok: true, service: 'stock-analyzer' });
       return json({ error: 'not found' }, 404);
     } catch (e) {
