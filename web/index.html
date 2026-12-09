@@ -45,6 +45,8 @@
 
   <!-- 종목탐색 -->
   <section id="tab-scr" class="tab" hidden>
+    <!-- 관심그룹: 누르면 그 그룹 종목만 -->
+    <div class="chips" id="grpChips"></div>
     <div class="panel filters">
       <input id="fText" type="search" placeholder="종목명·코드·업종·제품 검색">
       <button class="btn ftoggle" id="fToggle" type="button"><svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4" stroke-linecap="round"/></svg>필터<span id="fCount"></span></button>
@@ -54,7 +56,6 @@
       <label class="num">PBR ≤ <input id="fPbr" type="number" step="0.1"></label>
       <label class="num">ROE ≥ <input id="fRoe" type="number" step="1">%</label>
       <label class="num">배당 ≥ <input id="fDy" type="number" step="0.1">%</label>
-      <label class="chk"><input id="fFav" type="checkbox"> 관심종목</label>
       <label class="chk"><input id="fUpd" type="checkbox"> DART 갱신</label>
       <label class="chk"><input id="fNew" type="checkbox"> 최근 3일 공시</label>
       <button class="btn" id="fReset">초기화</button>
@@ -89,7 +90,7 @@
         <option value="periodic">정기보고서</option>
       </select>
       <select id="dDays"><option value="1">오늘</option><option value="3">최근 3일</option><option value="7" selected>최근 7일</option><option value="30">최근 30일</option><option value="120">전체 보관분</option></select>
-      <label class="chk"><input id="dFav" type="checkbox"> 관심종목만</label>
+      <select id="dGroup"><option value="">전체 회사</option></select>
     </div>
     <div class="panel">
       <div class="panel-head">
@@ -124,6 +125,8 @@
 
 <datalist id="stockList"></datalist>
 <div class="toasts" id="toasts"></div>
+<!-- 별(☆)을 누르면 뜨는 관심그룹 선택 메뉴 -->
+<div class="grpmenu" id="grpMenu" hidden></div>
 
 <script src="config.js"></script>
 <script src="app.js"></script>

@@ -15,12 +15,119 @@ const Q = new Map();      // code -> 실시간 시세
 let lastQuoteAt = null;
 let curTab = 'scr';
 let detCode = null;
-let FAV = null;           // 관심종목 Set
+let FAV = null;           // 관심종목 Set (모든 관심그룹의 합)
+let GROUPS = [];          // 관심그룹 [{ id, name, codes: [] }]
+let curGroup = '';        // 종목탐색에서 보는 그룹: '' 전체 종목, '*' 모든 관심, 그 밖엔 그룹 id
 let DISC = [];            // 보관 중인 공시 (최신순)
 let DART = null;          // 서버 DART 상태
 let overlaySig = '';
 
-const saveFav = () => setLS('fav.codes', [...FAV]);
+/* ---------- 관심그룹 ---------- */
+const gid = () => 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+function loadGroups() {
+  const saved = getLS('groups', null);
+  if (Array.isArray(saved) && saved.length) GROUPS = saved;
+  else {   // 처음: 기존 관심종목(없으면 엑셀 관심 40선)을 「관심종목」 그룹으로
+    const old = getLS('fav.codes', null) || DB.stocks.filter((s) => s.fav).map((s) => s.code);
+    GROUPS = [{ id: gid(), name: '관심종목', codes: old }];
+  }
+  FAV = new Set(GROUPS.flatMap((g) => g.codes));
+  curGroup = getLS('scr.group', '');
+  if (curGroup && curGroup !== '*' && !GROUPS.some((g) => g.id === curGroup)) curGroup = '';
+}
+function saveGroups() {
+  setLS('groups', GROUPS);
+  FAV = new Set(GROUPS.flatMap((g) => g.codes));
+}
+const groupOf = (id) => GROUPS.find((g) => g.id === id);
+const groupsHaving = (code) => GROUPS.filter((g) => g.codes.includes(code));
+function inGroup(code, sel) {
+  if (!sel) return true;
+  if (sel === '*') return FAV.has(code);
+  return !!groupOf(sel)?.codes.includes(code);
+}
+function newGroup(name) {
+  name = String(name || '').trim().slice(0, 20);
+  if (!name) return null;
+  const g = { id: gid(), name, codes: [] };
+  GROUPS.push(g);
+  saveGroups();
+  return g;
+}
+// 별·그룹 바꾼 뒤 화면 곳곳 갱신
+function afterGroupChange(code) {
+  if (code) $$(`[data-fav="${code}"]`).forEach((b) => { const on = FAV.has(code); b.classList.toggle('on', on); b.textContent = on ? '★' : '☆'; });
+  updateDiscBadge();
+  renderGroupChips();
+  fillGroupSelect();
+  if (curTab === 'scr' && curGroup) renderScr();
+  if (curTab === 'disc' && $('#dGroup').value) renderDiscTab();
+}
+function renderGroupChips() {
+  const el = $('#grpChips');
+  if (!el) return;
+  const chip = (id, label, n) => `<button class="chip ${curGroup === id ? 'on' : ''}" data-grp="${id}">${label}${n !== undefined ? `<span class="n">${n}</span>` : ''}</button>`;
+  const cur = groupOf(curGroup);
+  el.innerHTML = chip('', '전체 종목')
+    + chip('*', '★ 모든 관심', FAV.size)
+    + GROUPS.map((g) => chip(g.id, esc(g.name), g.codes.length)).join('')
+    + `<button class="chip add" data-grpadd="1">+ 그룹</button>`
+    + (cur ? `<span class="chip-tools"><button class="linkbtn" data-grpren="${cur.id}">이름 변경</button><button class="linkbtn" data-grpdel="${cur.id}">삭제</button></span>` : '');
+  // 휴대폰에서 고른 칩이 화면 밖에 있으면 보이게 (가로 스크롤만)
+  const on = el.querySelector('.chip.on');
+  if (on) el.scrollLeft = Math.max(0, on.offsetLeft - el.offsetLeft - 12);
+}
+function fillGroupSelect() {
+  const sel = $('#dGroup');
+  if (!sel) return;
+  const v = sel.value;
+  sel.innerHTML = '<option value="">전체 회사</option><option value="*">★ 모든 관심그룹</option>'
+    + GROUPS.map((g) => `<option value="${g.id}">${esc(g.name)}</option>`).join('');
+  sel.value = [...sel.options].some((o) => o.value === v) ? v : '';
+}
+
+/* 별(☆)을 누르면 뜨는 그룹 선택 메뉴 */
+let menuCode = null;
+function openGroupMenu(code, anchor) {
+  menuCode = code;
+  const s = BY.get(code);
+  const m = $('#grpMenu');
+  m.innerHTML = `<div class="gm-head"><b>${esc(s?.name || code)}</b><span>관심그룹에 담기</span></div>
+    <div class="gm-list">${GROUPS.map((g) => `<label class="gm-item"><input type="checkbox" data-gmid="${g.id}" ${g.codes.includes(code) ? 'checked' : ''}><span>${esc(g.name)}</span><span class="n">${g.codes.length}</span></label>`).join('')}</div>
+    <form class="gm-new" id="gmNew"><input id="gmNewName" placeholder="새 그룹 이름" maxlength="20" autocomplete="off"><button class="btn sm primary">만들고 담기</button></form>`;
+  m.hidden = false;
+  const r = anchor.getBoundingClientRect();
+  if (innerWidth > 760) {   // 컴퓨터: 별 옆에, 휴대폰: CSS로 아래에서 올라오는 시트
+    m.style.left = Math.min(r.left, innerWidth - m.offsetWidth - 12) + 'px';
+    const below = r.bottom + 6 + m.offsetHeight < innerHeight;
+    m.style.top = (below ? r.bottom + 6 : Math.max(12, r.top - m.offsetHeight - 6)) + 'px';
+  } else { m.style.left = ''; m.style.top = ''; }
+}
+function closeGroupMenu() { $('#grpMenu').hidden = true; menuCode = null; }
+$('#grpMenu').addEventListener('change', (e) => {
+  const id = e.target.dataset.gmid;
+  const g = id && groupOf(id);
+  if (!g || !menuCode) return;
+  if (e.target.checked) { if (!g.codes.includes(menuCode)) g.codes.push(menuCode); }
+  else g.codes = g.codes.filter((c) => c !== menuCode);
+  saveGroups();
+  afterGroupChange(menuCode);
+  const n = e.target.closest('.gm-item').querySelector('.n'); if (n) n.textContent = g.codes.length;
+});
+$('#grpMenu').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const g = newGroup($('#gmNewName').value);
+  if (!g || !menuCode) return;
+  g.codes.push(menuCode);
+  saveGroups();
+  const code = menuCode, anchor = document.querySelector(`[data-fav="${code}"]`);
+  afterGroupChange(code);
+  if (anchor) openGroupMenu(code, anchor); else closeGroupMenu();
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeGroupMenu(); });
+document.addEventListener('pointerdown', (e) => {
+  if (!$('#grpMenu').hidden && !e.target.closest('#grpMenu') && !e.target.closest('[data-fav]')) closeGroupMenu();
+});
 
 /* ---------- 데이터 출처: PC 서버(server.py) 또는 클라우드(Worker + GitHub) ---------- */
 const CFG = window.APP_CONFIG || {};
@@ -316,13 +423,13 @@ function scrFiltered() {
   const mk = $('#fMarket').value, sec = $('#fSector').value;
   const per = parseFloat($('#fPer').value), pbr = parseFloat($('#fPbr').value);
   const roe = parseFloat($('#fRoe').value) / 100, dy = parseFloat($('#fDy').value) / 100;
-  const fav = $('#fFav').checked, upd = $('#fUpd').checked, nw = $('#fNew').checked;
+  const upd = $('#fUpd').checked, nw = $('#fNew').checked;
   const d3 = daysAgo(2);
   return DB.stocks.filter((s) => {
     if (t && !(s.name.toLowerCase().includes(t) || s.code.includes(t) || (s.sector || '').includes(t) || (s.product || '').toLowerCase().includes(t))) return false;
     if (mk && s.market !== mk) return false;
     if (sec && s.sector !== sec) return false;
-    if (fav && !FAV.has(s.code)) return false;
+    if (!inGroup(s.code, curGroup)) return false;
     if (upd && !s.dartUpd) return false;
     if (nw && !((discByCode.get(s.code)?.[0]?.rcept_dt || '') >= d3)) return false;
     const L = live(s);
@@ -346,7 +453,9 @@ function renderScr() {
   const pages = Math.max(1, Math.ceil(list.length / PAGE));
   scrPage = Math.min(scrPage, pages - 1);
   const view = list.slice(scrPage * PAGE, scrPage * PAGE + PAGE);
-  $('#scrCount').innerHTML = `종목 ${list.length.toLocaleString('ko-KR')}개 <small>${esc(marketBasis(list))}</small>`;
+  const gname = curGroup === '*' ? '★ 모든 관심' : groupOf(curGroup)?.name;
+  $('#scrCount').innerHTML = `${gname ? esc(gname) + ' · ' : ''}종목 ${list.length.toLocaleString('ko-KR')}개 <small>${esc(marketBasis(list))}</small>`
+    + (curGroup && !list.length && !$('#fText').value ? '<small>· 종목 옆 ☆를 눌러 이 그룹에 담으세요</small>' : '');
   const cell = (s, c) => {
     const L = live(s);
     switch (c.k) {
@@ -388,7 +497,7 @@ $$('#tab-scr .filters > *').forEach((el) => { if (el.id !== 'fText' && el.id !==
 $('#fToggle').addEventListener('click', () => $('#tab-scr .filters').classList.toggle('open'));
 function updateFilterCount() {
   const n = ['#fMarket', '#fSector', '#fPer', '#fPbr', '#fRoe', '#fDy'].filter((id) => $(id).value).length
-    + ['#fFav', '#fUpd', '#fNew'].filter((id) => $(id).checked).length;
+    + ['#fUpd', '#fNew'].filter((id) => $(id).checked).length;
   $('#fCount').textContent = n || '';
 }
 $$('#tab-scr .filters input, #tab-scr .filters select').forEach((el) => el.addEventListener('input', updateFilterCount));
@@ -534,7 +643,7 @@ $('#detSearch').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#
 const rmText = (rm) => [...(rm || '')].map((c) => ({ 정: '정정 있음', 철: '철회', 연: '연결 포함', 공: '공정위 공시' }[c])).filter(Boolean).join(' · ');
 function renderDiscTab() {
   const t = $('#dText').value.trim().toLowerCase();
-  const kind = $('#dKind').value, days = +$('#dDays').value, fav = $('#dFav').checked;
+  const kind = $('#dKind').value, days = +$('#dDays').value, grp = $('#dGroup').value;
   const from = daysAgo(days - 1);
   if (days > 7 && !feedAllLoaded) {        // 클라우드: 7일보다 길게 보면 전체 파일을 한 번 받음
     feedAllLoaded = true;
@@ -546,7 +655,7 @@ function renderDiscTab() {
     }).catch(() => { feedAllLoaded = false; });
   }
   const list = DISC.filter((d) => d.rcept_dt >= from
-    && (!fav || FAV.has(d.stock_code))
+    && inGroup(d.stock_code, grp)
     && (!kind || (kind === 'hot' ? HOT.test(d.report_nm) || PERF.test(d.report_nm) : discKind(d.report_nm) === kind))
     && (!t || d.corp_name.toLowerCase().includes(t) || d.report_nm.toLowerCase().includes(t)));
   const shown = [...new Set(list.slice(0, 500).map((d) => d.stock_code))].map((c) => BY.get(c)).filter(Boolean);
@@ -612,7 +721,7 @@ function renderSet() {
     <div class="k">최근 분기 / 연도</div><div>${esc(DB.latestQuarter)} / ${esc(DB.latestYear)}</div>
     <div class="k">엑셀 기준 시세</div><div>${esc(DB.priceNote)}</div>
     <div class="k">실시간 시세</div><div>${lastQuoteAt ? '네이버 증권 · ' + lastQuoteAt.toLocaleString('ko-KR') : '아직 받지 않음'}</div>
-    <div class="k">관심종목</div><div>${FAV.size}개 <button class="btn sm" id="favReset">엑셀 관심 40선으로 되돌리기</button></div>`;
+    <div class="k">관심그룹</div><div>${GROUPS.map((g) => `${esc(g.name)} ${g.codes.length}`).join(' · ') || '-'} <span class="muted small">(이 기기에 저장)</span><br><button class="btn sm" id="favReset" style="margin-top:6px">엑셀 관심 40선을 그룹으로 추가</button></div>`;
 }
 $('#dartKeySave').addEventListener('click', async () => {
   const k = $('#dartKey').value.trim();
@@ -630,17 +739,38 @@ $('#dartKeySave').addEventListener('click', async () => {
 
 /* ---------- 공통 이벤트 ---------- */
 document.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-det],[data-fav],[data-goto],#favReset');
+  const t = e.target.closest('[data-det],[data-fav],[data-goto],[data-grp],[data-grpadd],[data-grpren],[data-grpdel],#favReset');
   if (!t) return;
   const d = t.dataset;
-  if (t.id === 'favReset') { if (confirm('관심종목을 엑셀의 관심 40선으로 되돌릴까요?')) { FAV = new Set(DB.stocks.filter((s) => s.fav).map((s) => s.code)); saveFav(); renderSet(); } return; }
+  if (t.id === 'favReset') {
+    const g = newGroup('엑셀 관심 40선');
+    g.codes = DB.stocks.filter((s) => s.fav).map((s) => s.code);
+    saveGroups(); afterGroupChange(); renderSet();
+    return;
+  }
   if (d.det) goDetail(d.det);
   else if (d.goto) switchTab(d.goto);
   else if (d.fav) {
-    FAV.has(d.fav) ? FAV.delete(d.fav) : FAV.add(d.fav);
-    saveFav();
-    updateDiscBadge();
-    $$(`[data-fav="${d.fav}"]`).forEach((b) => { b.classList.toggle('on', FAV.has(d.fav)); b.textContent = FAV.has(d.fav) ? '★' : '☆'; });
+    if (menuCode === d.fav && !$('#grpMenu').hidden) closeGroupMenu();
+    else openGroupMenu(d.fav, t);
+  } else if (d.grp !== undefined) {
+    curGroup = d.grp; setLS('scr.group', curGroup);
+    scrPage = 0; renderGroupChips(); renderScr(); tick();
+  } else if (d.grpadd) {
+    const g = newGroup(prompt('새 관심그룹 이름', ''));
+    if (g) { curGroup = g.id; setLS('scr.group', curGroup); afterGroupChange(); renderScr(); }
+  } else if (d.grpren) {
+    const g = groupOf(d.grpren);
+    const name = g && prompt('그룹 이름 바꾸기', g.name);
+    if (name && name.trim()) { g.name = name.trim().slice(0, 20); saveGroups(); afterGroupChange(); }
+  } else if (d.grpdel) {
+    const g = groupOf(d.grpdel);
+    if (g && confirm(`「${g.name}」 그룹을 지울까요? (종목 ${g.codes.length}개, 다른 그룹에 있는 종목은 그대로)`)) {
+      GROUPS = GROUPS.filter((x) => x.id !== g.id);
+      curGroup = ''; setLS('scr.group', '');
+      saveGroups(); afterGroupChange(); renderScr();
+      $$('[data-fav]').forEach((b) => { const on = FAV.has(b.dataset.fav); b.classList.toggle('on', on); b.textContent = on ? '★' : '☆'; });
+    }
   }
 });
 
@@ -715,7 +845,9 @@ setTimeout(showInstall, 1500);
     return;
   }
   BY = new Map(DB.stocks.map((s) => [s.code, s]));
-  FAV = new Set(getLS('fav.codes', null) || DB.stocks.filter((s) => s.fav).map((s) => s.code));
+  loadGroups();
+  renderGroupChips();
+  fillGroupSelect();
   $('#loading').remove();
   $('#stockList').innerHTML = DB.stocks.map((s) => `<option value="${esc(s.name)} (${s.code})">`).join('');
   const sectors = [...new Set(DB.stocks.map((s) => s.sector).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));

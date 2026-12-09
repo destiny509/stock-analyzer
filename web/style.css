@@ -227,6 +227,28 @@ details.log { margin-top: 14px; }
 details.log summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 details.log pre { max-height: 240px; overflow: auto; background: var(--panel-2); padding: 12px; border-radius: var(--radius-sm); font-size: 12px; white-space: pre-wrap; }
 
+/* ---------- 관심그룹 칩 ---------- */
+.chips { display: flex; gap: 6px; align-items: center; margin-bottom: 12px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.chips::-webkit-scrollbar { display: none; }
+.chip { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; border: 1px solid var(--line); background: var(--panel); color: var(--text); padding: 8px 14px; border-radius: 999px; font: inherit; font-weight: 600; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.chip .n { font-size: 11px; font-weight: 700; color: var(--muted); }
+.chip.on { background: var(--ink); color: var(--ink-text); border-color: var(--ink); }
+.chip.on .n { color: inherit; opacity: .7; }
+.chip.add { border-style: dashed; color: var(--muted); }
+.chip-tools { display: inline-flex; gap: 10px; font-size: 12px; color: var(--muted); padding: 0 6px; flex-shrink: 0; white-space: nowrap; }
+
+/* ---------- 관심그룹 선택 메뉴 ---------- */
+.grpmenu { position: fixed; z-index: 60; width: 270px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 16px 40px rgba(0, 0, 0, .18); padding: 14px; }
+.gm-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: 10px; }
+.gm-head span { font-size: 12px; color: var(--muted); }
+.gm-list { display: flex; flex-direction: column; gap: 2px; max-height: 260px; overflow: auto; }
+.gm-item { display: flex; align-items: center; gap: 10px; padding: 9px 8px; border-radius: 10px; cursor: pointer; }
+.gm-item:hover { background: var(--panel-2); }
+.gm-item span:first-of-type { flex: 1; font-weight: 600; }
+.gm-item .n { font-size: 12px; color: var(--muted); }
+.gm-new { display: flex; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.gm-new input { flex: 1; padding: 7px 12px; font-size: 13px; }
+
 /* ---------- 앱 설치 안내 ---------- */
 .install { display: flex; align-items: center; gap: 12px; background: var(--ink); color: var(--ink-text); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 14px; }
 .install[hidden] { display: none; }
@@ -290,6 +312,9 @@ details.log pre { max-height: 240px; overflow: auto; background: var(--panel-2);
   #tab-scr .filters.open > select.fx { display: block; }
   #tab-disc .filters input[type="search"] { flex-basis: 100%; }
   .toasts { bottom: calc(96px + env(safe-area-inset-bottom)); right: 12px; left: 12px; max-width: none; }
+  /* 휴대폰: 그룹 메뉴는 아래에서 올라오는 시트 */
+  .grpmenu { left: 10px !important; right: 10px; top: auto !important; bottom: calc(88px + env(safe-area-inset-bottom)); width: auto; padding: 16px; border-radius: 20px; }
+  .gm-item { padding: 12px 8px; }
 }
 @media (max-width: 380px) {
   .live #dartText { display: none; }
